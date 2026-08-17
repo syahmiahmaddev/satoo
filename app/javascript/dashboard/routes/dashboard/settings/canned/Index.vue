@@ -135,6 +135,10 @@ const table = useVueTable({
     sorting.value =
       typeof updater === 'function' ? updater(sorting.value) : updater;
   },
+  // The header toggle is a two-state asc/desc switch, as it was before the
+  // migration. Without this, TanStack cycles asc -> desc -> unsorted, which
+  // drops the list back to API order while the header still shows a direction.
+  enableSortingRemoval: false,
   getCoreRowModel: getCoreRowModel(),
   getSortedRowModel: getSortedRowModel(),
 });
