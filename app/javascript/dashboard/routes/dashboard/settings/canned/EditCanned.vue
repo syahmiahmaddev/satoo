@@ -1,90 +1,55 @@
-<script>
-/* eslint no-console: 0 */
+<script setup>
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useVuelidate } from '@vuelidate/core';
 import { required, minLength } from '@vuelidate/validators';
 import { useAlert } from 'dashboard/composables';
-import WootMessageEditor from 'dashboard/components/widgets/WootWriter/Editor.vue';
-import NextButton from 'dashboard/components-next/button/Button.vue';
-import Modal from '../../../../components/Modal.vue';
+import { useUpdateCannedResponseMutation } from 'dashboard/queries/cannedResponses';
 
-export default {
-  components: {
-    NextButton,
-    Modal,
-    WootMessageEditor,
+import Modal from 'dashboard/components/Modal.vue';
+import WootMessageEditor from 'dashboard/components/widgets/WootWriter/Editor.vue';
+import { Button } from 'dashboard/components-next/ui/button';
+
+const props = defineProps({
+  id: { type: Number, default: null },
+  edcontent: { type: String, default: '' },
+  edshortCode: { type: String, default: '' },
+  onClose: { type: Function, default: () => {} },
+});
+
+defineOptions({ name: 'EditCanned' });
+
+const { t } = useI18n();
+const updateMutation = useUpdateCannedResponseMutation();
+
+const show = ref(true);
+const shortCode = ref(props.edshortCode);
+const content = ref(props.edcontent);
+
+const v$ = useVuelidate(
+  {
+    shortCode: { required, minLength: minLength(2) },
+    content: { required },
   },
-  props: {
-    id: { type: Number, default: null },
-    edcontent: { type: String, default: '' },
-    edshortCode: { type: String, default: '' },
-    onClose: { type: Function, default: () => {} },
-  },
-  setup() {
-    return { v$: useVuelidate() };
-  },
-  data() {
-    return {
-      editCanned: {
-        showAlert: false,
-        showLoading: false,
-      },
-      shortCode: this.edshortCode,
-      content: this.edcontent,
-      show: true,
-    };
-  },
-  validations: {
-    shortCode: {
-      required,
-      minLength: minLength(2),
-    },
-    content: {
-      required,
-    },
-  },
-  computed: {
-    pageTitle() {
-      return `${this.$t('CANNED_MGMT.EDIT.TITLE')} - ${this.edshortCode}`;
-    },
-  },
-  methods: {
-    setPageName({ name }) {
-      this.v$.content.$touch();
-      this.content = name;
-    },
-    resetForm() {
-      this.shortCode = '';
-      this.content = '';
-      this.v$.shortCode.$reset();
-      this.v$.content.$reset();
-    },
-    editCannedResponse() {
-      // Show loading on button
-      this.editCanned.showLoading = true;
-      // Make API Calls
-      this.$store
-        .dispatch('updateCannedResponse', {
-          id: this.id,
-          short_code: this.shortCode,
-          content: this.content,
-        })
-        .then(() => {
-          // Reset Form, Show success message
-          this.editCanned.showLoading = false;
-          useAlert(this.$t('CANNED_MGMT.EDIT.API.SUCCESS_MESSAGE'));
-          this.resetForm();
-          setTimeout(() => {
-            this.onClose();
-          }, 10);
-        })
-        .catch(error => {
-          this.editCanned.showLoading = false;
-          const errorMessage =
-            error?.message || this.$t('CANNED_MGMT.EDIT.API.ERROR_MESSAGE');
-          useAlert(errorMessage);
-        });
-    },
-  },
+  { shortCode, content }
+);
+
+const pageTitle = computed(
+  () => `${t('CANNED_MGMT.EDIT.TITLE')} - ${props.edshortCode}`
+);
+
+const editCannedResponse = async () => {
+  try {
+    await updateMutation.mutateAsync({
+      id: props.id,
+      short_code: shortCode.value,
+      content: content.value,
+    });
+    useAlert(t('CANNED_MGMT.EDIT.API.SUCCESS_MESSAGE'));
+    props.onClose();
+  } catch (error) {
+    useAlert(error?.message || t('CANNED_MGMT.EDIT.API.ERROR_MESSAGE'));
+  }
 };
 </script>
 
@@ -92,7 +57,7 @@ export default {
   <Modal v-model:show="show" :on-close="onClose">
     <div class="flex flex-col h-auto overflow-auto">
       <woot-modal-header :header-title="pageTitle" />
-      <form class="flex flex-col w-full" @submit.prevent="editCannedResponse()">
+      <form class="flex flex-col w-full" @submit.prevent="editCannedResponse">
         <div class="w-full">
           <label :class="{ error: v$.shortCode.$error }">
             {{ $t('CANNED_MGMT.EDIT.FORM.SHORT_CODE.LABEL') }}
@@ -123,23 +88,23 @@ export default {
           </div>
         </div>
         <div class="flex flex-row justify-end w-full gap-2 px-0 py-2">
-          <NextButton
-            faded
-            slate
-            type="reset"
-            :label="$t('CANNED_MGMT.EDIT.CANCEL_BUTTON_TEXT')"
-            @click.prevent="onClose"
-          />
-          <NextButton
+          <Button variant="faded" type="reset" @click.prevent="onClose">
+            {{ $t('CANNED_MGMT.EDIT.CANCEL_BUTTON_TEXT') }}
+          </Button>
+          <Button
             type="submit"
-            :label="$t('CANNED_MGMT.EDIT.FORM.SUBMIT')"
             :disabled="
               v$.content.$invalid ||
               v$.shortCode.$invalid ||
-              editCanned.showLoading
+              updateMutation.isPending.value
             "
-            :is-loading="editCanned.showLoading"
-          />
+          >
+            <span
+              v-if="updateMutation.isPending.value"
+              class="i-lucide-loader-circle size-4 animate-spin"
+            />
+            {{ $t('CANNED_MGMT.EDIT.FORM.SUBMIT') }}
+          </Button>
         </div>
       </form>
     </div>

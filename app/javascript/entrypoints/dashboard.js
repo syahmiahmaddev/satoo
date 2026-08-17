@@ -16,6 +16,8 @@ import createAxios from 'dashboard/helper/APIHelper';
 import commonHelpers, { isJSONValid } from 'dashboard/helper/commons';
 import { sync } from 'vuex-router-sync';
 import { createPinia } from 'pinia';
+import { VueQueryPlugin } from '@tanstack/vue-query';
+import { vueQueryPluginOptions } from 'dashboard/queries/client';
 import router, { initalizeRouter } from 'dashboard/routes';
 import store from 'dashboard/store';
 import constants from 'dashboard/constants/globals';
@@ -48,6 +50,7 @@ app.use(i18n);
 app.use(store);
 app.use(pinia);
 app.use(router);
+app.use(VueQueryPlugin, vueQueryPluginOptions);
 
 // [VITE] Disabled this, need to renable later
 if (window.errorLoggingConfig) {

@@ -243,6 +243,47 @@ const tailwindConfig = {
         '50%': { transform: 'translateX(-0.234375rem)' },
         '75%': { transform: 'translateX(0.234375rem)' },
       },
+      // Reka UI exposes the resolved panel height/width as a CSS variable,
+      // which lets the collapsible primitives animate to `auto`.
+      'accordion-down': {
+        from: { height: 0 },
+        to: { height: 'var(--reka-accordion-content-height)' },
+      },
+      'accordion-up': {
+        from: { height: 'var(--reka-accordion-content-height)' },
+        to: { height: 0 },
+      },
+      'collapsible-down': {
+        from: { height: 0 },
+        to: { height: 'var(--reka-collapsible-content-height)' },
+      },
+      'collapsible-up': {
+        from: { height: 'var(--reka-collapsible-content-height)' },
+        to: { height: 0 },
+      },
+      // Enter/exit transitions for the shadcn-vue primitives in
+      // `components-next/ui`. These are hand-rolled rather than pulled from
+      // `tailwindcss-animate`, because that plugin registers its own
+      // `duration-*`/`ease-*` utilities and makes every existing arbitrary
+      // `duration-[...]` value in the app ambiguous.
+      'ui-fade-in': {
+        from: { opacity: 0 },
+        to: { opacity: 1 },
+      },
+      'ui-fade-out': {
+        from: { opacity: 1 },
+        to: { opacity: 0 },
+      },
+      // The centering translate is repeated in every frame so it survives for
+      // the duration of the animation.
+      'ui-dialog-in': {
+        from: { opacity: 0, transform: 'translate(-50%, -50%) scale(0.95)' },
+        to: { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+      },
+      'ui-dialog-out': {
+        from: { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+        to: { opacity: 0, transform: 'translate(-50%, -50%) scale(0.95)' },
+      },
     },
     animation: {
       ...defaultTheme.animation,
@@ -251,6 +292,14 @@ const tailwindConfig = {
       'loader-pulse': 'loader-pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
       'card-select': 'card-select 0.25s ease-in-out',
       shake: 'shake 0.3s ease-in-out 0s 2',
+      'accordion-down': 'accordion-down 0.2s ease-out',
+      'accordion-up': 'accordion-up 0.2s ease-out',
+      'collapsible-down': 'collapsible-down 0.2s ease-out',
+      'collapsible-up': 'collapsible-up 0.2s ease-out',
+      'ui-fade-in': 'ui-fade-in 150ms ease-out',
+      'ui-fade-out': 'ui-fade-out 150ms ease-in',
+      'ui-dialog-in': 'ui-dialog-in 150ms ease-out',
+      'ui-dialog-out': 'ui-dialog-out 150ms ease-in',
     },
   },
   plugins: [

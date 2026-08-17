@@ -1,46 +1,64 @@
 <script setup>
+import { computed, h, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { picoSearch } from '@scmmishra/pico-search';
+import {
+  createColumnHelper,
+  FlexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useVueTable,
+} from '@tanstack/vue-table';
 import { useAlert } from 'dashboard/composables';
-import AddCanned from './AddCanned.vue';
-import EditCanned from './EditCanned.vue';
+import {
+  useCannedResponsesQuery,
+  useDeleteCannedResponseMutation,
+} from 'dashboard/queries/cannedResponses';
+
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
-import { computed, onMounted, ref, defineOptions } from 'vue';
-import { useI18n } from 'vue-i18n';
-import { useStoreGetters, useStore } from 'dashboard/composables/store';
-import { picoSearch } from '@scmmishra/pico-search';
-import { useMessageFormatter } from 'shared/composables/useMessageFormatter';
+import AddCanned from './AddCanned.vue';
+import EditCanned from './EditCanned.vue';
+import CannedResponseCell from './CannedResponseCell.vue';
+import CannedResponseRowActions from './CannedResponseRowActions.vue';
 
-import Button from 'dashboard/components-next/button/Button.vue';
-import Icon from 'dashboard/components-next/icon/Icon.vue';
+import { Button } from 'dashboard/components-next/ui/button';
 import {
-  BaseTable,
-  BaseTableRow,
-  BaseTableCell,
-} from 'dashboard/components-next/table';
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from 'dashboard/components-next/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from 'dashboard/components-next/ui/dialog';
 
 defineOptions({
   name: 'CannedResponseSettings',
 });
 
-const getters = useStoreGetters();
-const store = useStore();
 const { t } = useI18n();
 
-const { getPlainText } = useMessageFormatter();
+const { data, isPending } = useCannedResponsesQuery();
+const deleteMutation = useDeleteCannedResponseMutation();
+
+const searchQuery = ref('');
+const sorting = ref([{ id: 'short_code', desc: false }]);
 
 const showAddPopup = ref(false);
-const loading = ref({});
 const showEditPopup = ref(false);
-const showDeleteConfirmationPopup = ref(false);
+const showDeleteDialog = ref(false);
 const activeResponse = ref({});
-const cannedResponseAPI = ref({ message: '' });
 
-const sortOrder = ref('asc');
-const searchQuery = ref('');
-
-const records = computed(() =>
-  getters.getSortedCannedResponses.value(sortOrder.value)
-);
+const records = computed(() => data.value ?? []);
 
 const filteredRecords = computed(() => {
   const query = searchQuery.value.trim();
@@ -50,7 +68,16 @@ const filteredRecords = computed(() => {
     'content',
   ]);
 });
-const uiFlags = computed(() => getters.getUIFlags.value);
+
+const openEditPopup = response => {
+  activeResponse.value = response;
+  showEditPopup.value = true;
+};
+
+const openDeleteDialog = response => {
+  activeResponse.value = response;
+  showDeleteDialog.value = true;
+};
 
 const deleteConfirmText = computed(
   () =>
@@ -62,85 +89,72 @@ const deleteRejectText = computed(
     `${t('CANNED_MGMT.DELETE.CONFIRM.NO')} ${activeResponse.value.short_code}`
 );
 
-const deleteMessage = computed(() => {
-  return ` ${activeResponse.value.short_code} ? `;
+const deleteMessage = computed(
+  () =>
+    `${t('CANNED_MGMT.DELETE.CONFIRM.MESSAGE')} ${activeResponse.value.short_code} ?`
+);
+
+const columnHelper = createColumnHelper();
+
+const columns = computed(() => [
+  columnHelper.accessor('short_code', {
+    header: t('CANNED_MGMT.LIST.TABLE_HEADER.SHORT_CODE'),
+    cell: ({ row }) =>
+      h(CannedResponseCell, {
+        shortCode: row.original.short_code,
+        content: row.original.content,
+      }),
+  }),
+  columnHelper.display({
+    id: 'actions',
+    header: t('CANNED_MGMT.LIST.TABLE_HEADER.ACTIONS'),
+    cell: ({ row }) =>
+      h(CannedResponseRowActions, {
+        isDeleting:
+          deleteMutation.isPending.value &&
+          deleteMutation.variables.value === row.original.id,
+        onEdit: () => openEditPopup(row.original),
+        onDelete: () => openDeleteDialog(row.original),
+      }),
+  }),
+]);
+
+const table = useVueTable({
+  get data() {
+    return filteredRecords.value;
+  },
+  get columns() {
+    return columns.value;
+  },
+  state: {
+    get sorting() {
+      return sorting.value;
+    },
+  },
+  onSortingChange: updater => {
+    sorting.value =
+      typeof updater === 'function' ? updater(sorting.value) : updater;
+  },
+  getCoreRowModel: getCoreRowModel(),
+  getSortedRowModel: getSortedRowModel(),
 });
 
-const toggleSort = () => {
-  sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc';
-};
-
-const fetchCannedResponses = async () => {
+const confirmDeletion = async () => {
+  const { id } = activeResponse.value;
+  showDeleteDialog.value = false;
   try {
-    await store.dispatch('getCannedResponse');
+    await deleteMutation.mutateAsync(id);
+    useAlert(t('CANNED_MGMT.DELETE.API.SUCCESS_MESSAGE'));
   } catch (error) {
-    // Ignore Error
+    useAlert(error?.message || t('CANNED_MGMT.DELETE.API.ERROR_MESSAGE'));
   }
-};
-
-onMounted(() => {
-  fetchCannedResponses();
-});
-
-const showAlertMessage = message => {
-  loading[activeResponse.value.id] = false;
   activeResponse.value = {};
-  cannedResponseAPI.value.message = message;
-  useAlert(message);
 };
-
-const openAddPopup = () => {
-  showAddPopup.value = true;
-};
-const hideAddPopup = () => {
-  showAddPopup.value = false;
-};
-
-const openEditPopup = response => {
-  showEditPopup.value = true;
-  activeResponse.value = response;
-};
-const hideEditPopup = () => {
-  showEditPopup.value = false;
-};
-
-const openDeletePopup = response => {
-  showDeleteConfirmationPopup.value = true;
-  activeResponse.value = response;
-};
-
-const closeDeletePopup = () => {
-  showDeleteConfirmationPopup.value = false;
-};
-
-const deleteCannedResponse = async id => {
-  try {
-    await store.dispatch('deleteCannedResponse', id);
-    showAlertMessage(t('CANNED_MGMT.DELETE.API.SUCCESS_MESSAGE'));
-  } catch (error) {
-    const errorMessage =
-      error?.message || t('CANNED_MGMT.DELETE.API.ERROR_MESSAGE');
-    showAlertMessage(errorMessage);
-  }
-};
-
-const confirmDeletion = () => {
-  loading[activeResponse.value.id] = true;
-  closeDeletePopup();
-  deleteCannedResponse(activeResponse.value.id);
-};
-
-const tableHeaders = computed(() => {
-  return [
-    t('CANNED_MGMT.LIST.TABLE_HEADER.SHORT_CODE'),
-    t('CANNED_MGMT.LIST.TABLE_HEADER.ACTIONS'),
-  ];
-});
 </script>
 
 <template>
   <SettingsLayout
-    :is-loading="uiFlags.fetchingList"
+    :is-loading="isPending"
     :loading-message="$t('CANNED_MGMT.LOADING')"
     :no-records-found="!records.length"
     :no-records-message="$t('CANNED_MGMT.LIST.404')"
@@ -154,121 +168,121 @@ const tableHeaders = computed(() => {
         :search-placeholder="$t('CANNED_MGMT.SEARCH_PLACEHOLDER')"
         feature-name="canned_responses"
       >
-        <template v-if="records?.length" #count>
+        <template v-if="records.length" #count>
           <span class="text-body-main text-n-slate-11">
             {{ $t('CANNED_MGMT.COUNT', { n: records.length }) }}
           </span>
         </template>
         <template #actions>
-          <Button
-            :label="$t('CANNED_MGMT.HEADER_BTN_TXT')"
-            size="sm"
-            @click="openAddPopup"
-          />
+          <Button size="sm" @click="showAddPopup = true">
+            {{ $t('CANNED_MGMT.HEADER_BTN_TXT') }}
+          </Button>
         </template>
       </BaseSettingsHeader>
     </template>
 
     <template #body>
-      <BaseTable
-        :headers="tableHeaders"
-        :items="filteredRecords"
-        :no-data-message="
-          !records.length
-            ? $t('CANNED_MGMT.LIST.404')
-            : searchQuery
-              ? $t('CANNED_MGMT.NO_RESULTS')
-              : ''
-        "
-      >
-        <template #header-0>
-          <button
-            class="flex items-center gap-2 p-0 cursor-pointer"
-            @click="toggleSort"
+      <Table>
+        <TableHeader>
+          <TableRow
+            v-for="headerGroup in table.getHeaderGroups()"
+            :key="headerGroup.id"
           >
-            <span class="mb-0">
-              {{ tableHeaders[0] }}
-            </span>
-            <Icon
-              class="size-5 text-n-slate-11 flex-shrink-0"
-              :icon="
-                sortOrder === 'desc'
-                  ? 'i-woot-sort-descending'
-                  : 'i-woot-sort-ascending'
-              "
-            />
-          </button>
-        </template>
-        <template #header-1>
-          {{ tableHeaders[1] }}
-        </template>
+            <TableHead
+              v-for="header in headerGroup.headers"
+              :key="header.id"
+              :class="header.column.id === 'actions' ? 'w-24 text-end' : ''"
+            >
+              <button
+                v-if="header.column.getCanSort()"
+                class="flex items-center gap-2 p-0 cursor-pointer"
+                @click="header.column.toggleSorting()"
+              >
+                <FlexRender
+                  :render="header.column.columnDef.header"
+                  :props="header.getContext()"
+                />
+                <span
+                  class="size-5 flex-shrink-0 text-n-slate-11"
+                  :class="
+                    header.column.getIsSorted() === 'desc'
+                      ? 'i-woot-sort-descending'
+                      : 'i-woot-sort-ascending'
+                  "
+                />
+              </button>
+              <FlexRender
+                v-else
+                :render="header.column.columnDef.header"
+                :props="header.getContext()"
+              />
+            </TableHead>
+          </TableRow>
+        </TableHeader>
 
-        <template #row="{ items }">
-          <BaseTableRow
-            v-for="cannedItem in items"
-            :key="cannedItem.short_code"
-            :item="cannedItem"
+        <TableBody>
+          <TableRow v-for="row in table.getRowModel().rows" :key="row.id">
+            <TableCell
+              v-for="cell in row.getVisibleCells()"
+              :key="cell.id"
+              :class="cell.column.id === 'actions' ? 'w-24' : 'max-w-0'"
+            >
+              <FlexRender
+                :render="cell.column.columnDef.cell"
+                :props="cell.getContext()"
+              />
+            </TableCell>
+          </TableRow>
+
+          <TableEmpty
+            v-if="!table.getRowModel().rows.length"
+            :colspan="columns.length"
           >
-            <template #default>
-              <BaseTableCell class="max-w-0">
-                <div class="flex flex-col gap-2 min-w-0">
-                  <span class="text-heading-3 text-n-slate-12 truncate block">
-                    {{ cannedItem.short_code }}
-                  </span>
-                  <p class="text-body-main text-n-slate-11 line-clamp-5">
-                    {{ getPlainText(cannedItem.content) }}
-                  </p>
-                </div>
-              </BaseTableCell>
-
-              <BaseTableCell align="end" class="w-24">
-                <div class="flex gap-3 justify-end flex-shrink-0">
-                  <Button
-                    v-tooltip.top="$t('CANNED_MGMT.EDIT.BUTTON_TEXT')"
-                    icon="i-woot-edit-pen"
-                    slate
-                    sm
-                    @click="openEditPopup(cannedItem)"
-                  />
-                  <Button
-                    v-tooltip.top="$t('CANNED_MGMT.DELETE.BUTTON_TEXT')"
-                    icon="i-woot-bin"
-                    slate
-                    sm
-                    class="hover:enabled:text-n-ruby-11 hover:enabled:bg-n-ruby-2"
-                    :is-loading="loading[cannedItem.id]"
-                    @click="openDeletePopup(cannedItem)"
-                  />
-                </div>
-              </BaseTableCell>
-            </template>
-          </BaseTableRow>
-        </template>
-      </BaseTable>
+            {{ $t('CANNED_MGMT.NO_RESULTS') }}
+          </TableEmpty>
+        </TableBody>
+      </Table>
     </template>
-    <woot-modal v-model:show="showAddPopup" :on-close="hideAddPopup">
-      <AddCanned :on-close="hideAddPopup" />
+
+    <woot-modal
+      v-model:show="showAddPopup"
+      :on-close="() => (showAddPopup = false)"
+    >
+      <AddCanned :on-close="() => (showAddPopup = false)" />
     </woot-modal>
 
-    <woot-modal v-model:show="showEditPopup" :on-close="hideEditPopup">
+    <woot-modal
+      v-model:show="showEditPopup"
+      :on-close="() => (showEditPopup = false)"
+    >
       <EditCanned
         v-if="showEditPopup"
         :id="activeResponse.id"
         :edshort-code="activeResponse.short_code"
         :edcontent="activeResponse.content"
-        :on-close="hideEditPopup"
+        :on-close="() => (showEditPopup = false)"
       />
     </woot-modal>
 
-    <woot-delete-modal
-      v-model:show="showDeleteConfirmationPopup"
-      :on-close="closeDeletePopup"
-      :on-confirm="confirmDeletion"
-      :title="$t('CANNED_MGMT.DELETE.CONFIRM.TITLE')"
-      :message="$t('CANNED_MGMT.DELETE.CONFIRM.MESSAGE')"
-      :message-value="deleteMessage"
-      :confirm-text="deleteConfirmText"
-      :reject-text="deleteRejectText"
-    />
+    <Dialog v-model:open="showDeleteDialog">
+      <DialogContent class="max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {{ $t('CANNED_MGMT.DELETE.CONFIRM.TITLE') }}
+          </DialogTitle>
+          <DialogDescription>
+            {{ deleteMessage }}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="faded" @click="showDeleteDialog = false">
+            {{ deleteRejectText }}
+          </Button>
+          <Button variant="destructive" @click="confirmDeletion">
+            {{ deleteConfirmText }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </SettingsLayout>
 </template>
