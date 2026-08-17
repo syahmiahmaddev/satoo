@@ -92,7 +92,7 @@
     "reka-ui": "^2.10.3",
     "semver": "7.6.3",
     "snakecase-keys": "^8.0.1",
-    "tailwind-merge": "^3.6.0",
+    "tailwind-merge": "^2.6.1",
     "timezone-phone-codes": "^0.0.2",
     "tinykeys": "^3.0.0",
     "turbolinks": "^5.2.0",
